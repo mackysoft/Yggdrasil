@@ -1,0 +1,11 @@
+{
+  "contractVersion": "dotmet.targetSet@1",
+  "id": "yggdrasil",
+  "targets": [
+    {
+      "id": "dotnet",
+      "adapter": "dotnet",
+      "solutionPath": "MackySoft.Yggdrasil.slnx"
+    }
+  ]
+}

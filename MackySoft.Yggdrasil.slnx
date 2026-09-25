@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/MackySoft.Yggdrasil/MackySoft.Yggdrasil.csproj" />
+    <Project Path="src/MackySoft.Yggdrasil.Editing/MackySoft.Yggdrasil.Editing.csproj" />
+    <Project Path="src/MackySoft.Yggdrasil.Persistence.MessagePack/MackySoft.Yggdrasil.Persistence.MessagePack.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/MackySoft.Yggdrasil.Core.Tests/MackySoft.Yggdrasil.Core.Tests.csproj" />
+    <Project Path="tests/MackySoft.Yggdrasil.Tests/MackySoft.Yggdrasil.Tests.csproj" />
+  </Folder>
+</Solution>

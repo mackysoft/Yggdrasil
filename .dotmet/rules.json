@@ -1,0 +1,397 @@
+{
+  "subjects": {
+    "owned": [
+      {
+        "matches": [
+          {
+            "namespacePrefix": [
+              "MackySoft.Yggdrasil"
+            ],
+            "pathPrefix": [
+              "src/"
+            ]
+          }
+        ]
+      }
+    ],
+    "external": []
+  },
+  "classifiers": {
+    "codeKind": [],
+    "domain": [
+      {
+        "label": "platform-api",
+        "matches": [
+          {
+            "namespacePrefix": [
+              "System"
+            ]
+          }
+        ]
+      },
+      {
+        "label": "messagepack",
+        "matches": [
+          {
+            "namespacePrefix": [
+              "MessagePack"
+            ]
+          }
+        ]
+      },
+      {
+        "label": "yggdrasil",
+        "matches": [
+          {
+            "namespacePrefix": [
+              "MackySoft.Yggdrasil"
+            ]
+          }
+        ]
+      }
+    ],
+    "layer": [
+      {
+        "label": "behavior-tree-messagepack",
+        "matches": [
+          {
+            "namespacePrefix": [
+              "MackySoft.Yggdrasil.Persistence.MessagePack"
+            ]
+          }
+        ]
+      },
+      {
+        "label": "behavior-tree-editing",
+        "matches": [
+          {
+            "namespacePrefix": [
+              "MackySoft.Yggdrasil.Editing"
+            ]
+          }
+        ]
+      },
+      {
+        "label": "behavior-tree-definition",
+        "matches": [
+          {
+            "namespacePrefix": [
+              "MackySoft.Yggdrasil.Definitions"
+            ]
+          }
+        ]
+      },
+      {
+        "label": "behavior-tree-construction",
+        "matches": [
+          {
+            "namespacePrefix": [
+              "MackySoft.Yggdrasil.Construction"
+            ]
+          }
+        ]
+      },
+      {
+        "label": "behavior-tree-compilation",
+        "matches": [
+          {
+            "namespacePrefix": [
+              "MackySoft.Yggdrasil.Compilation"
+            ]
+          }
+        ]
+      },
+      {
+        "label": "behavior-tree-control-state",
+        "matches": [
+          {
+            "namespacePrefix": [
+              "MackySoft.Yggdrasil.Runtime.State"
+            ]
+          }
+        ]
+      },
+      {
+        "label": "behavior-tree-runtime",
+        "matches": [
+          {
+            "namespacePrefix": [
+              "MackySoft.Yggdrasil.Runtime"
+            ]
+          }
+        ]
+      },
+      {
+        "label": "behavior-tree",
+        "matches": [
+          {
+            "namespacePrefix": [
+              "MackySoft.Yggdrasil"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "policies": {
+    "dependencies": [
+      {
+        "from": {
+          "domain": [
+            "yggdrasil"
+          ],
+          "layer": [
+            "behavior-tree"
+          ]
+        },
+        "allow": [
+          {
+            "domain": [
+              "yggdrasil"
+            ],
+            "layer": [
+              "behavior-tree"
+            ]
+          },
+          {
+            "subject": "external",
+            "domain": [
+              "platform-api"
+            ]
+          }
+        ]
+      },
+      {
+        "from": {
+          "domain": [
+            "yggdrasil"
+          ],
+          "layer": [
+            "behavior-tree-definition"
+          ]
+        },
+        "allow": [
+          {
+            "domain": [
+              "yggdrasil"
+            ],
+            "layer": [
+              "behavior-tree-definition",
+              "behavior-tree"
+            ]
+          },
+          {
+            "subject": "external",
+            "domain": [
+              "platform-api"
+            ]
+          }
+        ]
+      },
+      {
+        "from": {
+          "domain": [
+            "yggdrasil"
+          ],
+          "layer": [
+            "behavior-tree-construction"
+          ]
+        },
+        "allow": [
+          {
+            "domain": [
+              "yggdrasil"
+            ],
+            "layer": [
+              "behavior-tree-construction",
+              "behavior-tree-definition",
+              "behavior-tree"
+            ]
+          },
+          {
+            "subject": "external",
+            "domain": [
+              "platform-api"
+            ]
+          }
+        ]
+      },
+      {
+        "from": {
+          "domain": [
+            "yggdrasil"
+          ],
+          "layer": [
+            "behavior-tree-compilation"
+          ]
+        },
+        "allow": [
+          {
+            "domain": [
+              "yggdrasil"
+            ],
+            "layer": [
+              "behavior-tree-compilation",
+              "behavior-tree-definition",
+              "behavior-tree"
+            ]
+          },
+          {
+            "subject": "external",
+            "domain": [
+              "platform-api"
+            ]
+          }
+        ]
+      },
+      {
+        "from": {
+          "domain": [
+            "yggdrasil"
+          ],
+          "layer": [
+            "behavior-tree-control-state"
+          ]
+        },
+        "allow": [
+          {
+            "domain": [
+              "yggdrasil"
+            ],
+            "layer": [
+              "behavior-tree-control-state",
+              "behavior-tree"
+            ]
+          },
+          {
+            "subject": "external",
+            "domain": [
+              "platform-api"
+            ]
+          }
+        ]
+      },
+      {
+        "from": {
+          "domain": [
+            "yggdrasil"
+          ],
+          "layer": [
+            "behavior-tree-runtime"
+          ]
+        },
+        "allow": [
+          {
+            "domain": [
+              "yggdrasil"
+            ],
+            "layer": [
+              "behavior-tree-runtime",
+              "behavior-tree-compilation",
+              "behavior-tree-definition",
+              "behavior-tree",
+              "behavior-tree-control-state"
+            ]
+          },
+          {
+            "subject": "external",
+            "domain": [
+              "platform-api"
+            ]
+          }
+        ]
+      },
+      {
+        "from": {
+          "domain": [
+            "yggdrasil"
+          ],
+          "layer": [
+            "behavior-tree-editing"
+          ]
+        },
+        "allow": [
+          {
+            "domain": [
+              "yggdrasil"
+            ],
+            "layer": [
+              "behavior-tree-editing",
+              "behavior-tree-construction",
+              "behavior-tree-definition",
+              "behavior-tree"
+            ]
+          },
+          {
+            "subject": "external",
+            "domain": [
+              "platform-api"
+            ]
+          }
+        ]
+      },
+      {
+        "from": {
+          "domain": [
+            "yggdrasil"
+          ],
+          "layer": [
+            "behavior-tree-messagepack"
+          ]
+        },
+        "allow": [
+          {
+            "domain": [
+              "yggdrasil"
+            ],
+            "layer": [
+              "behavior-tree-messagepack",
+              "behavior-tree",
+              "behavior-tree-definition",
+              "behavior-tree-control-state"
+            ]
+          },
+          {
+            "subject": "external",
+            "domain": [
+              "platform-api"
+            ]
+          },
+          {
+            "subject": "external",
+            "domain": [
+              "messagepack"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "coverage": {
+    "ownedSubjectsMustClassify": [
+      "domain",
+      "layer"
+    ],
+    "localSubjectsMustBeOwned": [
+      {
+        "matches": [
+          {
+            "subjectKindExact": [
+              "namespace",
+              "type",
+              "method",
+              "constructor",
+              "property",
+              "field",
+              "event"
+            ],
+            "pathPrefix": [
+              "src/"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "thresholds": {}
+}

@@ -1,0 +1,11 @@
+**/bin/
+**/obj/
+artifacts/
+.dotmet/local/
+TestResults/
+.vs/
+.idea/
+.DS_Store
+*.user
+*.suo
+__pycache__/

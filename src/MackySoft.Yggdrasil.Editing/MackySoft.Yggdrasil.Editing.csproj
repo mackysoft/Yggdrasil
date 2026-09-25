@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <RootNamespace>MackySoft.Yggdrasil.Editing</RootNamespace>
+    <IsPackable>true</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <PackageId>MackySoft.Yggdrasil.Editing</PackageId>
+    <Description>Behavior tree definition editing, documents, and undo/redo history for MackySoft.Yggdrasil.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="" />
+    <None Include="../../LICENSE" Pack="true" PackagePath="" />
+    <ProjectReference Include="../MackySoft.Yggdrasil/MackySoft.Yggdrasil.csproj" />
+  </ItemGroup>
+</Project>
