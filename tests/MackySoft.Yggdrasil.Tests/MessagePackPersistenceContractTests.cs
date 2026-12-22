@@ -8,13 +8,11 @@ using MackySoft.Yggdrasil.Persistence.MessagePack;
 using MackySoft.Yggdrasil.Runtime;
 using MackySoft.Yggdrasil.Tasks;
 using MessagePack;
-using MessagePack.Formatters;
-using MessagePack.Resolvers;
 using Xunit;
 
 namespace MackySoft.Yggdrasil.Tests;
 
-public sealed class MessagePackPersistenceContractTests
+public sealed partial class MessagePackPersistenceContractTests
 {
     [Fact]
     public void Reading_a_definition_does_not_construct_or_execute_its_tasks ()
@@ -61,13 +59,39 @@ public sealed class MessagePackPersistenceContractTests
     public void A_host_task_source_formatter_can_round_trip_a_direct_task_delegate ()
     {
         BehaviorTreeDefinition<List<string>> definition = BehaviorTree.Define<List<string>>(builder => builder.Action(HostDelegate));
-        MessagePackSerializerOptions options = MessagePackSerializerOptions.Standard.WithResolver(CompositeResolver.Create(
-            new IMessagePackFormatter[] { new HostTaskSourceFormatter() },
-            new IFormatterResolver[] { YggdrasilMessagePackResolver.Instance, StandardResolver.Instance }));
+        MessagePackSerializerOptions options = new(MessagePackFormatterFactory.Combine(
+            new HostTaskSourceFactory(), YggdrasilMessagePackFormatterFactory.ForDefinitions(), MessagePackFormatterFactory.Default));
 
         BehaviorTreeDefinition<List<string>> restored = RoundTrip(definition, options);
 
         Assert.Equal(["host delegate"], Collect(restored.Compile()));
+    }
+
+    [Fact]
+    public void A_definition_cannot_request_an_unregistered_task_or_argument_type ()
+    {
+        var definition = BehaviorTree.Define<List<string>>(builder => builder.Action<NumberAction, int>(7));
+        byte[] bytes = MessagePackSerializer.Serialize(definition, CreateOptions());
+        foreach (Type allowed in new[] { typeof(NumberAction), typeof(int) })
+        {
+            MessagePackSerializerOptions restricted = new(MessagePackFormatterFactory.Combine(
+                YggdrasilMessagePackFormatterFactory.ForDefinitions(allowed), MessagePackFormatterFactory.Default));
+
+            Assert.Throws<MessagePackSerializationException>(() => MessagePackSerializer.Deserialize<BehaviorTreeDefinition<List<string>>>(bytes, restricted));
+            Assert.Throws<MessagePackSerializationException>(() => MessagePackSerializer.Serialize(definition, restricted));
+        }
+    }
+
+    [Fact]
+    public void A_definition_respects_the_host_depth_limit_in_both_directions ()
+    {
+        var definition = CreateArgumentDefinition();
+        MessagePackSerializerOptions options = CreateOptions();
+        byte[] bytes = MessagePackSerializer.Serialize(definition, options);
+        MessagePackSerializerOptions shallow = options with { MaxDepth = 2 };
+
+        Assert.Throws<MessagePackSerializationException>(() => MessagePackSerializer.Serialize(definition, shallow));
+        Assert.Throws<MessagePackSerializationException>(() => MessagePackSerializer.Deserialize<BehaviorTreeDefinition<List<string>>>(bytes, shallow));
     }
 
     private static BehaviorTreeDefinition<List<string>> CreateArgumentDefinition () => BehaviorTree.Define<List<string>>(builder => builder.Sequence(children =>
@@ -91,9 +115,11 @@ public sealed class MessagePackPersistenceContractTests
         return BehaviorStatus.Success;
     }
 
-    private static MessagePackSerializerOptions CreateOptions () => MessagePackSerializerOptions.Standard.WithResolver(CompositeResolver.Create(
-        Array.Empty<IMessagePackFormatter>(),
-        new IFormatterResolver[] { YggdrasilMessagePackResolver.Instance, StandardResolver.Instance }));
+    private static MessagePackSerializerOptions CreateOptions () => new(MessagePackFormatterFactory.Combine(
+        YggdrasilMessagePackFormatterFactory.ForDefinitions(
+            typeof(ObservedAction), typeof(NumberAction), typeof(NestedAction), typeof(NullableAction),
+            typeof(int), typeof(Dictionary<string, List<int>>), typeof(int?)),
+        MessagePackFormatterFactory.Default));
 
     private static T RoundTrip<T> (T value, MessagePackSerializerOptions options) => MessagePackSerializer.Deserialize<T>(MessagePackSerializer.Serialize(value, options), options);
 
@@ -142,9 +168,19 @@ public sealed class MessagePackPersistenceContractTests
         }
     }
 
-    internal sealed class HostTaskSourceFormatter : IMessagePackFormatter<BehaviorTaskSource?>
+    private sealed partial class HostTaskSourceFactory : MessagePackFormatterFactory
     {
-        public void Serialize (ref MessagePackWriter writer, BehaviorTaskSource? value, MessagePackSerializerOptions options)
+        public override object? CreateFormatter<TWriteBuffer, TReadBuffer> (Type type) =>
+            type == typeof(BehaviorTaskSource) ? new HostTaskSourceFormatter<TWriteBuffer, TReadBuffer>() : null;
+    }
+
+    private sealed partial class HostTaskSourceFormatter<TWriteBuffer, TReadBuffer> : IMessagePackFormatter<TWriteBuffer, TReadBuffer, BehaviorTaskSource?>
+    {
+        public void Initialize (MessagePackFormatterResolver resolver)
+        {
+        }
+
+        public void Serialize (ref TWriteBuffer writer, ref SerializeState state, BehaviorTaskSource? value)
         {
             if (value == null || !Equals(value.TaskDelegate, (BehaviorAction<List<string>>)HostDelegate))
             {
@@ -153,10 +189,10 @@ public sealed class MessagePackPersistenceContractTests
             writer.WriteNil();
         }
 
-        public BehaviorTaskSource? Deserialize (ref MessagePackReader reader, MessagePackSerializerOptions options)
+        public void Deserialize (ref TReadBuffer reader, ref DeserializeState state, ref BehaviorTaskSource? value)
         {
             reader.Skip();
-            return BehaviorTaskSource.FromDelegate((BehaviorAction<List<string>>)HostDelegate);
+            value = BehaviorTaskSource.FromDelegate((BehaviorAction<List<string>>)HostDelegate);
         }
     }
 }

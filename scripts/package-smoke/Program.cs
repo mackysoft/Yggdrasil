@@ -8,7 +8,6 @@ using MackySoft.Yggdrasil.Runtime;
 using MackySoft.Yggdrasil.Runtime.State;
 using MackySoft.Yggdrasil.Tasks;
 using MessagePack;
-using MessagePack.Resolvers;
 
 BehaviorTreeDefinition<AgentContext> definition = BehaviorTree.Define<AgentContext>(builder =>
     builder.Sequence(sequence =>
@@ -25,9 +24,8 @@ AgentContext secondContext = new();
 Require(first.Tick(firstContext) == BehaviorStatus.Running, "The first agent must start its work.");
 Require(second.Tick(secondContext) == BehaviorStatus.Running, "The second agent must start independently.");
 
-MessagePackSerializerOptions options = MessagePackSerializerOptions.Standard
-    .WithResolver(CompositeResolver.Create(YggdrasilMessagePackResolver.Instance, StandardResolver.Instance))
-    .WithSecurity(MessagePackSecurity.UntrustedData);
+MessagePackSerializerOptions options = new(MessagePackFormatterFactory.Combine(
+    YggdrasilMessagePackFormatterFactory.Instance, MessagePackFormatterFactory.DefaultAot));
 byte[] bytes = MessagePackSerializer.Serialize(first.CaptureState(), options);
 BehaviorRunnerControlState state = MessagePackSerializer.Deserialize<BehaviorRunnerControlState>(bytes, options);
 var restored = tree.RestoreRunner(state);
@@ -48,8 +46,10 @@ Require(document.GetNode(definition.Root.Id).Position == position, "Editing must
 Require(document.TryUndo() && document.TryRedo(), "Editing history must undo and redo a position change.");
 var editableDefinition = document.CaptureSnapshot().GetDefinition();
 Require(editableDefinition.IsSuccess, "An edited complete document must produce an executable definition.");
-byte[] definitionBytes = MessagePackSerializer.Serialize(editableDefinition.Value!, options);
-BehaviorTreeDefinition<AgentContext> loaded = MessagePackSerializer.Deserialize<BehaviorTreeDefinition<AgentContext>>(definitionBytes, options);
+MessagePackSerializerOptions definitionOptions = new(MessagePackFormatterFactory.Combine(
+    YggdrasilMessagePackFormatterFactory.ForDefinitions(typeof(BeginAction), typeof(WorkAction)), MessagePackFormatterFactory.Default));
+byte[] definitionBytes = MessagePackSerializer.Serialize(editableDefinition.Value!, definitionOptions);
+BehaviorTreeDefinition<AgentContext> loaded = MessagePackSerializer.Deserialize<BehaviorTreeDefinition<AgentContext>>(definitionBytes, definitionOptions);
 BehaviorTreeRunner<AgentContext> loadedRunner = loaded.Compile().CreateRunner();
 AgentContext loadedContext = new();
 Require(loadedRunner.Tick(loadedContext) == BehaviorStatus.Running, "A separately saved definition must compile and execute.");

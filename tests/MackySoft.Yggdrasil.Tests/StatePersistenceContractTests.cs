@@ -7,16 +7,14 @@ using MackySoft.Yggdrasil.Persistence.MessagePack;
 using MackySoft.Yggdrasil.Runtime;
 using MackySoft.Yggdrasil.Runtime.State;
 using MessagePack;
-using MessagePack.Resolvers;
 using Xunit;
 
 namespace MackySoft.Yggdrasil.Tests;
 
 public sealed class StatePersistenceContractTests
 {
-    private static readonly MessagePackSerializerOptions Options = MessagePackSerializerOptions.Standard
-        .WithResolver(CompositeResolver.Create(YggdrasilMessagePackResolver.Instance, StandardResolver.Instance))
-        .WithSecurity(MessagePackSecurity.UntrustedData);
+    private static readonly MessagePackSerializerOptions Options = new(
+        MessagePackFormatterFactory.Combine(YggdrasilMessagePackFormatterFactory.Instance, MessagePackFormatterFactory.Default));
 
     [Fact]
     public void Control_state_restores_a_sequence_against_a_fresh_code_definition_without_repeating_completed_actions ()
@@ -117,15 +115,13 @@ public sealed class StatePersistenceContractTests
     [Fact]
     public void Message_pack_rejects_a_truncated_path_before_allocating_its_advertised_length ()
     {
-        var buffer = new ArrayBufferWriter<byte>();
-        var writer = new MessagePackWriter(buffer);
+        using var writer = new MessagePackWriter();
         writer.WriteMapHeader(2);
-        writer.Write("State");
-        writer.Write(1);
-        writer.Write("RunningPath");
+        writer.WriteString("State");
+        writer.WriteInt32(1);
+        writer.WriteString("RunningPath");
         writer.WriteArrayHeader(int.MaxValue);
-        writer.Flush();
-        byte[] bytes = buffer.WrittenSpan.ToArray();
+        byte[] bytes = writer.ToArray();
         Assert.Throws<MessagePackSerializationException>(() => MessagePackSerializer.Deserialize<BehaviorRunnerControlState>(bytes, Options));
     }
 
@@ -133,28 +129,23 @@ public sealed class StatePersistenceContractTests
     public void Message_pack_writes_control_state_to_a_reused_buffer_without_allocating ()
     {
         var state = new BehaviorRunnerControlState(BehaviorRunnerState.Running, [1, 0, 2]);
-        var formatter = Options.Resolver.GetFormatterWithVerify<BehaviorRunnerControlState>();
         var buffer = new ArrayBufferWriter<byte>(256);
         for (int i = 0; i < 100; i++)
         {
             buffer.Clear();
-            var warm = new MessagePackWriter(buffer);
-            formatter.Serialize(ref warm, state, Options);
-            warm.Flush();
+            MessagePackSerializer.Serialize(buffer, state, Options);
         }
 
         long before = GC.GetAllocatedBytesForCurrentThread();
         for (int i = 0; i < 1000; i++)
         {
             buffer.Clear();
-            var writer = new MessagePackWriter(buffer);
-            formatter.Serialize(ref writer, state, Options);
-            writer.Flush();
+            MessagePackSerializer.Serialize(buffer, state, Options);
         }
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
         Assert.Equal(0, allocated);
-        var loaded = MessagePackSerializer.Deserialize<BehaviorRunnerControlState>(buffer.WrittenMemory, Options);
+        var loaded = MessagePackSerializer.Deserialize<BehaviorRunnerControlState>(buffer.WrittenSpan, Options);
         Assert.Equal(state.State, loaded.State);
         Assert.Equal(state.RunningPath, loaded.RunningPath);
     }

@@ -1,13 +1,24 @@
 using System;
 using MackySoft.Yggdrasil.Tasks;
 using MessagePack;
-using MessagePack.Formatters;
 
 namespace MackySoft.Yggdrasil.Persistence.MessagePack
 {
-    internal sealed class BehaviorTaskContractFormatter<TContext> : IMessagePackFormatter<BehaviorTaskContract<TContext>?>
+    internal sealed partial class BehaviorTaskContractFormatter<TWriteBuffer, TReadBuffer, TContext>
+        : IMessagePackFormatter<TWriteBuffer, TReadBuffer, BehaviorTaskContract<TContext>?>
     {
-        public void Serialize (ref MessagePackWriter writer, BehaviorTaskContract<TContext>? value, MessagePackSerializerOptions options)
+        private IMessagePackFormatter<TWriteBuffer, TReadBuffer, BehaviorTaskSource?> sourceFormatter = null!;
+        private IMessagePackFormatter<TWriteBuffer, TReadBuffer, BehaviorTaskKind> kindFormatter = null!;
+        private IMessagePackFormatter<TWriteBuffer, TReadBuffer, Type?> typeFormatter = null!;
+
+        public void Initialize (MessagePackFormatterResolver resolver)
+        {
+            sourceFormatter = resolver.GetFormatter<TWriteBuffer, TReadBuffer, BehaviorTaskSource?>();
+            kindFormatter = resolver.GetFormatter<TWriteBuffer, TReadBuffer, BehaviorTaskKind>();
+            typeFormatter = resolver.GetFormatter<TWriteBuffer, TReadBuffer, Type?>();
+        }
+
+        public void Serialize (ref TWriteBuffer writer, ref SerializeState state, BehaviorTaskContract<TContext>? value)
         {
             if (value == null)
             {
@@ -15,43 +26,46 @@ namespace MackySoft.Yggdrasil.Persistence.MessagePack
                 return;
             }
 
+            state.Enter();
             writer.WriteArrayHeader(3);
-            MessagePackFormatterAccess.Get<BehaviorTaskSource>(options).Serialize(ref writer, value.Source, options);
-            MessagePackFormatterAccess.Get<BehaviorTaskKind>(options).Serialize(ref writer, value.Kind, options);
+            sourceFormatter.Serialize(ref writer, ref state, value.Source);
+            kindFormatter.Serialize(ref writer, ref state, value.Kind);
             if (value.ArgumentsType == null)
             {
                 writer.WriteNil();
             }
             else
             {
-                MessagePackFormatterAccess.WriteType(ref writer, value.ArgumentsType, options);
+                typeFormatter.Serialize(ref writer, ref state, value.ArgumentsType);
             }
+            state.Exit();
         }
 
-        public BehaviorTaskContract<TContext>? Deserialize (ref MessagePackReader reader, MessagePackSerializerOptions options)
+        public void Deserialize (ref TReadBuffer reader, ref DeserializeState state, ref BehaviorTaskContract<TContext>? value)
         {
             if (reader.TryReadNil())
             {
-                return null;
+                value = null;
+                return;
             }
 
-            options.Security.DepthStep(ref reader);
-            try
+            state.Enter();
+            MessagePackFormatterAccess.RequireArrayLength(reader.ReadArrayHeader(ref state), 3);
+            BehaviorTaskSource? source = null;
+            BehaviorTaskKind kind = default;
+            Type? argumentsType = null;
+            sourceFormatter.Deserialize(ref reader, ref state, ref source);
+            kindFormatter.Deserialize(ref reader, ref state, ref kind);
+            if (!reader.TryReadNil())
             {
-                MessagePackFormatterAccess.RequireArrayLength(reader.ReadArrayHeader(), 3);
-                BehaviorTaskSource source = MessagePackFormatterAccess.Get<BehaviorTaskSource>(options).Deserialize(ref reader, options)
-                    ?? throw new MessagePackSerializationException("A task contract requires a task source.");
-                BehaviorTaskKind kind = MessagePackFormatterAccess.Get<BehaviorTaskKind>(options).Deserialize(ref reader, options);
-                Type? argumentsType = reader.TryReadNil() ? null : MessagePackFormatterAccess.ReadType(ref reader, options);
-                var described = BehaviorTaskContracts<TContext>.Describe(source, kind, argumentsType);
-                return described.IsSuccess
-                    ? described.Value!
-                    : throw new MessagePackSerializationException("The persisted task contract is invalid.");
+                typeFormatter.Deserialize(ref reader, ref state, ref argumentsType);
             }
-            finally
-            {
-                reader.Depth--;
-            }
+            state.Exit();
+            var described = BehaviorTaskContracts<TContext>.Describe(
+                source ?? throw new MessagePackSerializationException("A task contract requires a task source."), kind, argumentsType);
+            value = described.IsSuccess
+                ? described.Value!
+                : throw new MessagePackSerializationException("The persisted task contract is invalid.");
         }
     }
 }

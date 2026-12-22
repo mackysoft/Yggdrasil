@@ -11,7 +11,7 @@ Yggdrasil is a behavior tree library for .NET Standard 2.1. It shares tree defin
 | [MackySoft.Yggdrasil.Persistence.MessagePack](https://www.nuget.org/packages/MackySoft.Yggdrasil.Persistence.MessagePack) | MessagePack serialization of definitions and runner control state |
 
 ```sh
-dotnet add package MackySoft.Yggdrasil --version 0.1.0
+dotnet add package MackySoft.Yggdrasil --version 0.2.0
 ```
 
 Editing and MessagePack are optional. The runtime has no Unity dependency.
@@ -84,7 +84,7 @@ Control state contains only Ready/Running and the child indices leading to the r
 
 Restore against a compiled tree provided by the application. Code-defined trees remain defined by code. The application decides whether a changed game version can resume a saved path or should create a new runner and reevaluate. Definitions can be serialized separately when editable definition data is itself the authoritative source.
 
-For MessagePack, add `MackySoft.Yggdrasil.Persistence.MessagePack` and include `YggdrasilMessagePackResolver.Instance` in your resolver configuration. Saving control state requires no registration for individual tasks.
+For MessagePack 4, add `MackySoft.Yggdrasil.Persistence.MessagePack` and compose `YggdrasilMessagePackFormatterFactory.Instance` before the default factory. Saving control state requires no task registration. To persist definitions, use `YggdrasilMessagePackFormatterFactory.ForDefinitions(...)` with the task and argument types that the definition may reference.
 
 ## Documentation
 
@@ -108,7 +108,7 @@ All three packages use the version in `Directory.Build.props`. The release workf
 
 Configure a NuGet Trusted Publishing policy for repository owner `mackysoft`, repository `Yggdrasil`, and workflow file `release.yaml`. Leave Environment empty and allow new packages and versions matching `MackySoft.Yggdrasil*`. Set the repository Actions variable `NUGET_USER` to the publishing account's NuGet username. No API key secret is required.
 
-Run `scripts/verify.sh` before pushing a version tag such as `0.1.0`. Pushing ordinary commits and pull requests only runs verification.
+Run `scripts/verify.sh` before pushing a version tag such as `0.2.0`. Pushing ordinary commits and pull requests only runs verification.
 
 ## License
 

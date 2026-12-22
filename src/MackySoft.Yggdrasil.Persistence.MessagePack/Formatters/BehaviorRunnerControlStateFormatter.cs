@@ -1,115 +1,97 @@
 using System;
-using System.Buffers;
 using System.Text;
 using MackySoft.Yggdrasil.Execution;
 using MackySoft.Yggdrasil.Runtime.State;
 using MessagePack;
-using MessagePack.Formatters;
 
 namespace MackySoft.Yggdrasil.Persistence.MessagePack
 {
-    internal sealed class BehaviorRunnerControlStateFormatter : IMessagePackFormatter<BehaviorRunnerControlState?>
+    internal sealed partial class BehaviorRunnerControlStateFormatter<TWriteBuffer, TReadBuffer>
+        : IMessagePackFormatter<TWriteBuffer, TReadBuffer, BehaviorRunnerControlState?>
     {
         private static readonly byte[] StateKey = Encoding.UTF8.GetBytes(nameof(BehaviorRunnerControlState.State));
         private static readonly byte[] RunningPathKey = Encoding.UTF8.GetBytes(nameof(BehaviorRunnerControlState.RunningPath));
 
-        public void Serialize (ref MessagePackWriter writer, BehaviorRunnerControlState? value, MessagePackSerializerOptions options)
+        public void Initialize (MessagePackFormatterResolver resolver)
+        {
+        }
+
+        public void Serialize (ref TWriteBuffer writer, ref SerializeState state, BehaviorRunnerControlState? value)
         {
             if (value == null)
             {
                 writer.WriteNil();
                 return;
             }
+            state.Enter();
             writer.WriteMapHeader(2);
-            writer.Write(nameof(BehaviorRunnerControlState.State));
-            writer.Write((int)value.State);
-            writer.Write(nameof(BehaviorRunnerControlState.RunningPath));
+            writer.WriteString(StateKey);
+            writer.WriteInt32((int)value.State);
+            writer.WriteString(RunningPathKey);
+            state.Enter();
             writer.WriteArrayHeader(value.RunningPath.Count);
             for (int i = 0; i < value.RunningPath.Count; i++)
             {
-                writer.Write(value.RunningPath[i]);
+                writer.WriteInt32(value.RunningPath[i]);
             }
+            state.Exit();
+            state.Exit();
         }
 
-        public BehaviorRunnerControlState? Deserialize (ref MessagePackReader reader, MessagePackSerializerOptions options)
+        public void Deserialize (ref TReadBuffer reader, ref DeserializeState state, ref BehaviorRunnerControlState? value)
         {
             if (reader.TryReadNil())
             {
-                return null;
+                value = null;
+                return;
             }
-            options.Security.DepthStep(ref reader);
-            try
+            state.Enter();
+            if (reader.ReadMapHeader(ref state) != 2)
             {
-                if (reader.ReadMapHeader() != 2)
-                {
-                    throw new MessagePackSerializationException("Control state requires State and RunningPath.");
-                }
-                BehaviorRunnerState? state = null;
-                int[]? path = null;
-                for (int i = 0; i < 2; i++)
-                {
-                    ReadOnlySequence<byte>? key = reader.ReadStringSequence();
-                    if (MatchesKey(key, StateKey) && !state.HasValue)
-                    {
-                        state = (BehaviorRunnerState)reader.ReadInt32();
-                    }
-                    else if (MatchesKey(key, RunningPathKey) && path == null)
-                    {
-                        path = ReadRunningPath(ref reader, options);
-                    }
-                    else
-                    {
-                        throw new MessagePackSerializationException("Control state contains an unknown or duplicate field.");
-                    }
-                }
-                return new BehaviorRunnerControlState(state!.Value, path!);
+                throw new MessagePackSerializationException("Control state requires State and RunningPath.");
             }
-            finally
+            BehaviorRunnerState? status = null;
+            int[]? path = null;
+            for (int i = 0; i < 2; i++)
             {
-                reader.Depth--;
+                int length = reader.ReadStringHeader();
+                if (length == StateKey.Length && !status.HasValue)
+                {
+                    ReadKey(ref reader, StateKey);
+                    status = (BehaviorRunnerState)reader.ReadInt32();
+                }
+                else if (length == RunningPathKey.Length && path == null)
+                {
+                    ReadKey(ref reader, RunningPathKey);
+                    state.Enter();
+                    int count = reader.ReadArrayHeader(ref state);
+                    if (count > reader.BytesRemaining)
+                    {
+                        throw new MessagePackSerializationException("The running path is truncated.");
+                    }
+                    path = count == 0 ? Array.Empty<int>() : new int[count];
+                    for (int j = 0; j < count; j++)
+                    {
+                        path[j] = reader.ReadInt32();
+                    }
+                    state.Exit();
+                }
+                else
+                {
+                    throw new MessagePackSerializationException("Control state contains an unknown or duplicate field.");
+                }
             }
+            state.Exit();
+            value = new BehaviorRunnerControlState(status!.Value, path!);
         }
 
-        private static bool MatchesKey (ReadOnlySequence<byte>? key, ReadOnlySpan<byte> expected)
+        private static void ReadKey (ref TReadBuffer reader, ReadOnlySpan<byte> expected)
         {
-            if (!key.HasValue || key.Value.Length != expected.Length)
+            if (!reader.TryGetSpan(expected.Length, out var span) || !span.Slice(0, expected.Length).SequenceEqual(expected))
             {
-                return false;
+                throw new MessagePackSerializationException("Control state contains an invalid field.");
             }
-            int offset = 0;
-            foreach (ReadOnlyMemory<byte> segment in key.Value)
-            {
-                if (!segment.Span.SequenceEqual(expected.Slice(offset, segment.Length)))
-                {
-                    return false;
-                }
-                offset += segment.Length;
-            }
-            return true;
-        }
-
-        private static int[] ReadRunningPath (ref MessagePackReader reader, MessagePackSerializerOptions options)
-        {
-            options.Security.DepthStep(ref reader);
-            try
-            {
-                int count = reader.ReadArrayHeader();
-                // Every encoded integer needs at least one byte. Check before allocating from an untrusted count.
-                if (count > reader.Sequence.Length - reader.Consumed)
-                {
-                    throw new MessagePackSerializationException("The running path is truncated.");
-                }
-                int[] result = count == 0 ? Array.Empty<int>() : new int[count];
-                for (int i = 0; i < count; i++)
-                {
-                    result[i] = reader.ReadInt32();
-                }
-                return result;
-            }
-            finally
-            {
-                reader.Depth--;
-            }
+            reader.Advance(expected.Length);
         }
     }
 }

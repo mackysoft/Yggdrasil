@@ -36,6 +36,14 @@
             "namespacePrefix": [
               "MessagePack"
             ]
+          },
+          {
+            "assemblyExact": [
+              "SerializerFoundation"
+            ],
+            "namespaceExact": [
+              "SerializerFoundation"
+            ]
           }
         ]
       },
@@ -57,6 +65,11 @@
           {
             "namespacePrefix": [
               "MackySoft.Yggdrasil.Persistence.MessagePack"
+            ]
+          },
+          {
+            "projectExact": [
+              "src/MackySoft.Yggdrasil.Persistence.MessagePack/MackySoft.Yggdrasil.Persistence.MessagePack.csproj"
             ]
           }
         ]

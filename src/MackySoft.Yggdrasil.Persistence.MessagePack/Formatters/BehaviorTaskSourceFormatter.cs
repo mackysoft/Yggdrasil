@@ -1,12 +1,19 @@
+using System;
 using MackySoft.Yggdrasil.Tasks;
 using MessagePack;
-using MessagePack.Formatters;
 
 namespace MackySoft.Yggdrasil.Persistence.MessagePack
 {
-    internal sealed class BehaviorTaskSourceFormatter : IMessagePackFormatter<BehaviorTaskSource?>
+    internal sealed partial class BehaviorTaskSourceFormatter<TWriteBuffer, TReadBuffer> : IMessagePackFormatter<TWriteBuffer, TReadBuffer, BehaviorTaskSource?>
     {
-        public void Serialize (ref MessagePackWriter writer, BehaviorTaskSource? value, MessagePackSerializerOptions options)
+        private IMessagePackFormatter<TWriteBuffer, TReadBuffer, Type?> typeFormatter = null!;
+
+        public void Initialize (MessagePackFormatterResolver resolver)
+        {
+            typeFormatter = resolver.GetFormatter<TWriteBuffer, TReadBuffer, Type?>();
+        }
+
+        public void Serialize (ref TWriteBuffer writer, ref SerializeState state, BehaviorTaskSource? value)
         {
             if (value == null)
             {
@@ -18,27 +25,26 @@ namespace MackySoft.Yggdrasil.Persistence.MessagePack
                 throw new MessagePackSerializationException("A directly invoked task delegate requires a host formatter.");
             }
 
+            state.Enter();
             writer.WriteArrayHeader(1);
-            MessagePackFormatterAccess.WriteType(ref writer, value.TaskType ?? throw new MessagePackSerializationException("A task source requires a task type."), options);
+            typeFormatter.Serialize(ref writer, ref state, value.TaskType ?? throw new MessagePackSerializationException("A task source requires a task type."));
+            state.Exit();
         }
 
-        public BehaviorTaskSource? Deserialize (ref MessagePackReader reader, MessagePackSerializerOptions options)
+        public void Deserialize (ref TReadBuffer reader, ref DeserializeState state, ref BehaviorTaskSource? value)
         {
             if (reader.TryReadNil())
             {
-                return null;
+                value = null;
+                return;
             }
 
-            options.Security.DepthStep(ref reader);
-            try
-            {
-                MessagePackFormatterAccess.RequireArrayLength(reader.ReadArrayHeader(), 1);
-                return BehaviorTaskSource.FromType(MessagePackFormatterAccess.ReadType(ref reader, options));
-            }
-            finally
-            {
-                reader.Depth--;
-            }
+            state.Enter();
+            MessagePackFormatterAccess.RequireArrayLength(reader.ReadArrayHeader(ref state), 1);
+            Type? taskType = null;
+            typeFormatter.Deserialize(ref reader, ref state, ref taskType);
+            state.Exit();
+            value = BehaviorTaskSource.FromType(taskType ?? throw new MessagePackSerializationException("A task source requires a task type."));
         }
     }
 }

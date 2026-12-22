@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using MackySoft.Yggdrasil.Definitions;
 using MackySoft.Yggdrasil.Definitions.Nodes;
@@ -5,125 +6,129 @@ using MackySoft.Yggdrasil.Definitions.Values;
 using MackySoft.Yggdrasil.Identifiers;
 using MackySoft.Yggdrasil.Tasks;
 using MessagePack;
-using MessagePack.Formatters;
 
 namespace MackySoft.Yggdrasil.Persistence.MessagePack
 {
-    internal sealed class BehaviorTreeDefinitionFormatter<TContext> : IMessagePackFormatter<BehaviorTreeDefinition<TContext>?>
+    internal sealed partial class BehaviorTreeDefinitionFormatter<TWriteBuffer, TReadBuffer, TContext>
+        : IMessagePackFormatter<TWriteBuffer, TReadBuffer, BehaviorTreeDefinition<TContext>?>
     {
-        public void Serialize (ref MessagePackWriter writer, BehaviorTreeDefinition<TContext>? value, MessagePackSerializerOptions options)
+        private IMessagePackFormatter<TWriteBuffer, TReadBuffer, Guid> guidFormatter = null!;
+        private IMessagePackFormatter<TWriteBuffer, TReadBuffer, NodeKind> kindFormatter = null!;
+        private IMessagePackFormatter<TWriteBuffer, TReadBuffer, BehaviorTaskContract<TContext>?> contractFormatter = null!;
+        private IMessagePackFormatter<TWriteBuffer, TReadBuffer, BehaviorFixedArguments?> argumentsFormatter = null!;
+
+        public void Initialize (MessagePackFormatterResolver resolver)
+        {
+            guidFormatter = resolver.GetFormatter<TWriteBuffer, TReadBuffer, Guid>();
+            kindFormatter = resolver.GetFormatter<TWriteBuffer, TReadBuffer, NodeKind>();
+            contractFormatter = resolver.GetFormatter<TWriteBuffer, TReadBuffer, BehaviorTaskContract<TContext>?>();
+            argumentsFormatter = resolver.GetFormatter<TWriteBuffer, TReadBuffer, BehaviorFixedArguments?>();
+        }
+
+        public void Serialize (ref TWriteBuffer writer, ref SerializeState state, BehaviorTreeDefinition<TContext>? value)
         {
             if (value == null)
             {
                 writer.WriteNil();
                 return;
             }
-            WriteDefinition(ref writer, value, options);
-        }
 
-        public BehaviorTreeDefinition<TContext>? Deserialize (ref MessagePackReader reader, MessagePackSerializerOptions options)
-        {
-            return reader.TryReadNil() ? null : ReadDefinition(ref reader, options);
-        }
-
-        private static void WriteDefinition (ref MessagePackWriter writer, BehaviorTreeDefinition<TContext> definition, MessagePackSerializerOptions options)
-        {
+            state.Enter();
             writer.WriteArrayHeader(4);
-            MessagePackFormatterAccess.WriteGuid(ref writer, definition.TreeId.Value, options);
-            MessagePackFormatterAccess.WriteGuid(ref writer, definition.RevisionId.Value, options);
-            if (definition.ParentRevisionId.HasValue)
-            {
-                MessagePackFormatterAccess.WriteGuid(ref writer, definition.ParentRevisionId.Value.Value, options);
-            }
-            else
-            {
-                writer.WriteNil();
-            }
-            WriteNode(ref writer, definition.Root, options);
+            guidFormatter.Serialize(ref writer, ref state, value.TreeId.Value);
+            guidFormatter.Serialize(ref writer, ref state, value.RevisionId.Value);
+            WriteRevision(ref writer, ref state, value.ParentRevisionId);
+            WriteNode(ref writer, ref state, value.Root);
+            state.Exit();
         }
 
-        private static BehaviorTreeDefinition<TContext> ReadDefinition (ref MessagePackReader reader, MessagePackSerializerOptions options)
+        public void Deserialize (ref TReadBuffer reader, ref DeserializeState state, ref BehaviorTreeDefinition<TContext>? value)
         {
-            options.Security.DepthStep(ref reader);
-            try
+            if (reader.TryReadNil())
             {
-                MessagePackFormatterAccess.RequireArrayLength(reader.ReadArrayHeader(), 4);
-                BehaviorTreeId treeId = new BehaviorTreeId(MessagePackFormatterAccess.ReadGuid(ref reader, options));
-                BehaviorRevisionId revisionId = new BehaviorRevisionId(MessagePackFormatterAccess.ReadGuid(ref reader, options));
-                BehaviorRevisionId? parentRevisionId = reader.TryReadNil()
-                    ? (BehaviorRevisionId?)null
-                    : new BehaviorRevisionId(MessagePackFormatterAccess.ReadGuid(ref reader, options));
-                NodeDefinition<TContext> root = ReadNode(ref reader, options);
-                var created = BehaviorTreeDefinition<TContext>.Create(treeId, revisionId, parentRevisionId, root);
-                return created.IsSuccess
-                    ? created.Value!
-                    : throw new MessagePackSerializationException("The persisted behavior tree definition is invalid.");
+                value = null;
+                return;
             }
-            finally
-            {
-                reader.Depth--;
-            }
+
+            state.Enter();
+            MessagePackFormatterAccess.RequireArrayLength(reader.ReadArrayHeader(ref state), 4);
+            BehaviorTreeId treeId = new(ReadGuid(ref reader, ref state));
+            BehaviorRevisionId revisionId = new(ReadGuid(ref reader, ref state));
+            BehaviorRevisionId? parentRevisionId = ReadRevision(ref reader, ref state);
+            NodeDefinition<TContext> root = ReadNode(ref reader, ref state);
+            state.Exit();
+            var created = BehaviorTreeDefinition<TContext>.Create(treeId, revisionId, parentRevisionId, root);
+            value = created.IsSuccess
+                ? created.Value!
+                : throw new MessagePackSerializationException("The persisted behavior tree definition is invalid.");
         }
 
-        private static void WriteNode (ref MessagePackWriter writer, NodeDefinition<TContext> node, MessagePackSerializerOptions options)
+        private void WriteNode (ref TWriteBuffer writer, ref SerializeState state, NodeDefinition<TContext> node)
         {
+            state.Enter();
             writer.WriteArrayHeader(6);
-            MessagePackFormatterAccess.WriteGuid(ref writer, node.Id.Value, options);
-            MessagePackFormatterAccess.Get<NodeKind>(options).Serialize(ref writer, node.Kind, options);
-            if (node.TaskConfigurationRevisionId.HasValue)
-            {
-                MessagePackFormatterAccess.WriteGuid(ref writer, node.TaskConfigurationRevisionId.Value.Value, options);
-            }
-            else
-            {
-                writer.WriteNil();
-            }
-            MessagePackFormatterAccess.Get<BehaviorTaskContract<TContext>>(options).Serialize(ref writer, node.TaskContract!, options);
-            MessagePackFormatterAccess.Get<BehaviorFixedArguments?>(options).Serialize(ref writer, node.Arguments, options);
+            guidFormatter.Serialize(ref writer, ref state, node.Id.Value);
+            kindFormatter.Serialize(ref writer, ref state, node.Kind);
+            WriteRevision(ref writer, ref state, node.TaskConfigurationRevisionId);
+            contractFormatter.Serialize(ref writer, ref state, node.TaskContract);
+            argumentsFormatter.Serialize(ref writer, ref state, node.Arguments);
+            state.Enter();
             writer.WriteArrayHeader(node.Children.Count);
             foreach (NodeDefinition<TContext> child in node.Children)
             {
-                WriteNode(ref writer, child, options);
+                WriteNode(ref writer, ref state, child);
             }
+            state.Exit();
+            state.Exit();
         }
 
-        private static NodeDefinition<TContext> ReadNode (ref MessagePackReader reader, MessagePackSerializerOptions options)
+        private NodeDefinition<TContext> ReadNode (ref TReadBuffer reader, ref DeserializeState state)
         {
-            options.Security.DepthStep(ref reader);
-            try
+            state.Enter();
+            MessagePackFormatterAccess.RequireArrayLength(reader.ReadArrayHeader(ref state), 6);
+            NodeId id = new(ReadGuid(ref reader, ref state));
+            NodeKind kind = default;
+            kindFormatter.Deserialize(ref reader, ref state, ref kind);
+            BehaviorRevisionId? revision = ReadRevision(ref reader, ref state);
+            BehaviorTaskContract<TContext>? contract = null;
+            BehaviorFixedArguments? arguments = null;
+            contractFormatter.Deserialize(ref reader, ref state, ref contract);
+            argumentsFormatter.Deserialize(ref reader, ref state, ref arguments);
+            state.Enter();
+            int childCount = reader.ReadArrayHeader(ref state);
+            List<NodeDefinition<TContext>> children = new(childCount);
+            for (int i = 0; i < childCount; i++)
             {
-                MessagePackFormatterAccess.RequireArrayLength(reader.ReadArrayHeader(), 6);
-                NodeId id = new NodeId(MessagePackFormatterAccess.ReadGuid(ref reader, options));
-                NodeKind kind = MessagePackFormatterAccess.Get<NodeKind>(options).Deserialize(ref reader, options);
-                BehaviorRevisionId? taskConfigurationRevisionId = reader.TryReadNil()
-                    ? (BehaviorRevisionId?)null
-                    : new BehaviorRevisionId(MessagePackFormatterAccess.ReadGuid(ref reader, options));
-                BehaviorTaskContract<TContext>? contract = MessagePackFormatterAccess.Get<BehaviorTaskContract<TContext>>(options).Deserialize(ref reader, options);
-                BehaviorFixedArguments? fixedArguments = MessagePackFormatterAccess.Get<BehaviorFixedArguments?>(options).Deserialize(ref reader, options);
-                options.Security.DepthStep(ref reader);
-                try
-                {
-                    int childCount = reader.ReadArrayHeader();
-                    List<NodeDefinition<TContext>> children = new List<NodeDefinition<TContext>>(childCount);
-                    for (int i = 0; i < childCount; i++)
-                    {
-                        children.Add(ReadNode(ref reader, options));
-                    }
-                    var created = NodeDefinition<TContext>.Create(id, kind, contract, fixedArguments, taskConfigurationRevisionId, children);
-                    return created.IsSuccess
-                        ? created.Value!
-                        : throw new MessagePackSerializationException("The persisted behavior node is invalid.");
-                }
-                finally
-                {
-                    reader.Depth--;
-                }
+                children.Add(ReadNode(ref reader, ref state));
             }
-            finally
+            state.Exit();
+            state.Exit();
+            var created = NodeDefinition<TContext>.Create(id, kind, contract, arguments, revision, children);
+            return created.IsSuccess
+                ? created.Value!
+                : throw new MessagePackSerializationException("The persisted behavior node is invalid.");
+        }
+
+        private void WriteRevision (ref TWriteBuffer writer, ref SerializeState state, BehaviorRevisionId? revision)
+        {
+            if (revision.HasValue)
             {
-                reader.Depth--;
+                guidFormatter.Serialize(ref writer, ref state, revision.Value.Value);
+            }
+            else
+            {
+                writer.WriteNil();
             }
         }
 
+        private BehaviorRevisionId? ReadRevision (ref TReadBuffer reader, ref DeserializeState state) =>
+            reader.TryReadNil() ? null : new BehaviorRevisionId(ReadGuid(ref reader, ref state));
+
+        private Guid ReadGuid (ref TReadBuffer reader, ref DeserializeState state)
+        {
+            Guid value = default;
+            guidFormatter.Deserialize(ref reader, ref state, ref value);
+            return value;
+        }
     }
 }

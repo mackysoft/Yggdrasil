@@ -1,13 +1,24 @@
 using System;
+using System.Collections.Concurrent;
 using MackySoft.Yggdrasil.Definitions.Values;
 using MessagePack;
-using MessagePack.Formatters;
 
 namespace MackySoft.Yggdrasil.Persistence.MessagePack
 {
-    internal sealed class BehaviorFixedArgumentsFormatter : IMessagePackFormatter<BehaviorFixedArguments?>
+    internal sealed partial class BehaviorFixedArgumentsFormatter<TWriteBuffer, TReadBuffer>
+        : IMessagePackFormatter<TWriteBuffer, TReadBuffer, BehaviorFixedArguments?>
     {
-        public void Serialize (ref MessagePackWriter writer, BehaviorFixedArguments? value, MessagePackSerializerOptions options)
+        private readonly ConcurrentDictionary<Type, ArgumentFormatter> arguments = new();
+        private MessagePackFormatterResolver resolver = null!;
+        private IMessagePackFormatter<TWriteBuffer, TReadBuffer, Type?> typeFormatter = null!;
+
+        public void Initialize (MessagePackFormatterResolver resolver)
+        {
+            this.resolver = resolver;
+            typeFormatter = resolver.GetFormatter<TWriteBuffer, TReadBuffer, Type?>();
+        }
+
+        public void Serialize (ref TWriteBuffer writer, ref SerializeState state, BehaviorFixedArguments? value)
         {
             if (value == null)
             {
@@ -15,32 +26,68 @@ namespace MackySoft.Yggdrasil.Persistence.MessagePack
                 return;
             }
 
+            state.Enter();
             writer.WriteArrayHeader(2);
-            MessagePackFormatterAccess.WriteType(ref writer, value.ValueType, options);
-            MessagePackSerializer.Serialize(value.ValueType, ref writer, value.GetValue(), options);
+            typeFormatter.Serialize(ref writer, ref state, value.ValueType);
+            arguments.GetOrAdd(value.ValueType, CreateFormatter).Write(ref writer, ref state, value.GetValue());
+            state.Exit();
         }
 
-        public BehaviorFixedArguments? Deserialize (ref MessagePackReader reader, MessagePackSerializerOptions options)
+        public void Deserialize (ref TReadBuffer reader, ref DeserializeState state, ref BehaviorFixedArguments? value)
         {
             if (reader.TryReadNil())
             {
-                return null;
+                value = null;
+                return;
             }
 
-            options.Security.DepthStep(ref reader);
-            try
+            state.Enter();
+            MessagePackFormatterAccess.RequireArrayLength(reader.ReadArrayHeader(ref state), 2);
+            Type? valueType = null;
+            typeFormatter.Deserialize(ref reader, ref state, ref valueType);
+            if (valueType == null)
             {
-                MessagePackFormatterAccess.RequireArrayLength(reader.ReadArrayHeader(), 2);
-                Type valueType = MessagePackFormatterAccess.ReadType(ref reader, options);
-                object? value = MessagePackSerializer.Deserialize(valueType, ref reader, options);
-                var created = BehaviorFixedArguments.Create(valueType, value);
-                return created.IsSuccess
-                    ? created.Value!
-                    : throw new MessagePackSerializationException("The persisted fixed arguments are invalid.");
+                throw new MessagePackSerializationException("A fixed argument type is required.");
             }
-            finally
+            object? argument = arguments.GetOrAdd(valueType, CreateFormatter).Read(ref reader, ref state);
+            state.Exit();
+            var created = BehaviorFixedArguments.Create(valueType, argument);
+            value = created.IsSuccess
+                ? created.Value!
+                : throw new MessagePackSerializationException("The persisted fixed arguments are invalid.");
+        }
+
+        private ArgumentFormatter CreateFormatter (Type type)
+        {
+            // Keep the enclosing message's depth budget and the host's formatters for the runtime argument type.
+            Type formatter = typeof(TypedArgumentFormatter<>).GetGenericTypeDefinition()
+                .MakeGenericType(typeof(TWriteBuffer), typeof(TReadBuffer), type);
+            return (ArgumentFormatter)Activator.CreateInstance(formatter, resolver)!;
+        }
+
+        private abstract class ArgumentFormatter
+        {
+            internal abstract void Write (ref TWriteBuffer writer, ref SerializeState state, object? value);
+            internal abstract object? Read (ref TReadBuffer reader, ref DeserializeState state);
+        }
+
+        private sealed class TypedArgumentFormatter<T> : ArgumentFormatter
+        {
+            private readonly IMessagePackFormatter<TWriteBuffer, TReadBuffer, T> formatter;
+
+            public TypedArgumentFormatter (MessagePackFormatterResolver resolver)
             {
-                reader.Depth--;
+                formatter = resolver.GetFormatter<TWriteBuffer, TReadBuffer, T>();
+            }
+
+            internal override void Write (ref TWriteBuffer writer, ref SerializeState state, object? value) =>
+                formatter.Serialize(ref writer, ref state, (T)value!);
+
+            internal override object? Read (ref TReadBuffer reader, ref DeserializeState state)
+            {
+                T value = default!;
+                formatter.Deserialize(ref reader, ref state, ref value);
+                return value;
             }
         }
     }
